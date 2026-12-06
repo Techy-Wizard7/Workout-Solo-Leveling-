@@ -30,6 +30,7 @@ label{display:block;font-size:11px;color:var(--dim);margin:6px 0}
 .grid{display:grid;grid-template-columns:repeat(20,1fr);gap:3px}
 .grid i{aspect-ratio:1;background:#0c1a30}
 .grid .d{background:var(--grn)}.grid .m{background:var(--red)}.grid .p{background:#27507f}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.cal button,.cal i{aspect-ratio:1;padding:0;font-size:12px}.cal button{background:#0c1a30;border:1px solid #12305c}.cal .d{background:#0d5a37;border-color:var(--grn)}.cal .m{background:#5a1420;border-color:var(--red)}.cal .p{background:#27507f}.cal .sel{outline:2px solid var(--gold)}
 .toast{position:fixed;left:12px;right:12px;top:70px;background:#06210f;border:1px solid var(--grn);padding:12px;z-index:9;text-align:center;max-width:616px;margin:auto}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
 small{color:var(--dim)}
@@ -41,6 +42,7 @@ const addDays=(k,n)=>{const d=new Date(k+'T12:00:00');d.setDate(d.getDate()+n);r
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STATS=['STR','AGI','STA','VIT','INT','MAN'];
 const NAMES={STR:'Strength',AGI:'Agility',STA:'Stamina',VIT:'Vitality',INT:'Intelligence',MAN:'Mana'};
+const mon=k=>{const d=new Date(k+'T12:00:00');return addDays(k,-((d.getDay()+6)%7))};
 const need=l=>100+(l-1)*50;
 const rank=()=>S.lvl<5?'E':S.lvl<10?'D':S.lvl<20?'C':S.lvl<35?'B':S.lvl<50?'A':'S';
 const def=()=>({exp:0,lvl:1,pts:0,streak:0,best:0,bonus:0,pages:0,intGiven:0,bk:'',
@@ -48,23 +50,29 @@ const def=()=>({exp:0,lvl:1,pts:0,streak:0,best:0,bonus:0,pages:0,intGiven:0,bk:
  quests:[{id:'q1',name:'Push-ups',unit:'',target:100,stat:'STR',gain:1},{id:'q2',name:'Sit-ups',unit:'',target:100,stat:'VIT',gain:1},{id:'q3',name:'Squats',unit:'',target:100,stat:'AGI',gain:1},{id:'q4',name:'Running',unit:'km',target:10,stat:'STA',gain:1}],
  shop:[{id:'s1',name:'Watch a movie',cost:150},{id:'s2',name:'Eat a dessert',cost:100}],
  buys:[],log:{},last:addDays(day(),-1),
- set:{wExp:50,wPts:100,pExp:30,pPts:50,bonus:2,ppi:10}});
-const SETLBL={wExp:'EXP for full workout',wPts:'Points for full workout',pExp:'EXP lost if missed',pPts:'Points lost if missed',bonus:'Bonus stat points per workout',ppi:'Pages read per +1 INT'};
-let S,tab='q';
+ set:{wExp:50,wPts:100,pExp:30,pPts:50,ppi:10,wkDays:5,moDays:24,moMult:3,moBonus:3,stkLen:30,stkBonus:5},ev:[],evW:mon(day()),evM:day().slice(0,7)});
+const SETLBL={wExp:'EXP for full workout',wPts:'Points for full workout',pExp:'EXP lost if missed',pPts:'Points lost if missed',ppi:'Pages read per +1 INT',wkDays:'Days needed per week (of 7) for weekly boost',moDays:'Days needed per month for monthly boost',moMult:'Monthly boost multiplier',moBonus:'Bonus points for a good month',stkLen:'Perfect streak length (days)',stkBonus:'Bonus points per perfect streak'};
+let S,tab='q',hy=new Date().getFullYear(),hm=new Date().getMonth(),sel=day(),evN=30;
 function load(){let o=null;try{o=JSON.parse(localStorage.getItem(K))}catch(e){}merge(o)}
 function merge(o){const d=def();S=Object.assign(d,o||{});S.set=Object.assign(d.set,(o||{}).set);S.stats=Object.assign(def().stats,S.stats)}
 function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('Storage full or blocked — export a backup now')}}
 const T=()=>S.log[day()]||(S.log[day()]={prog:{},done:false});
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3200)}
-function gainExp(n){S.exp+=n;while(S.exp>=need(S.lvl)){S.exp-=need(S.lvl);S.lvl++;toast('LEVEL UP! LV.'+S.lvl)}}
+function ev(t,m){S.ev.push({d:day(),t,m})}
+function gainExp(n){S.exp+=n;while(S.exp>=need(S.lvl)){S.exp-=need(S.lvl);S.lvl++;ev('🏆','Level up: LV.'+S.lvl);toast('LEVEL UP! LV.'+S.lvl)}}
+function boost(m,why){const g={};S.quests.forEach(q=>{if(S.stats[q.stat]!=null){const n=q.gain*m;S.stats[q.stat]+=n;g[q.stat]=(g[q.stat]||0)+n}});const x=Object.keys(g).map(k=>'+'+g[k]+' '+k).join(', ');ev('⬆',why+': '+x);toast(why+'! '+x)}
+function cnt(a,b){let c=0;for(let k=a;k<=b;k=addDays(k,1))if(S.log[k]&&S.log[k].done)c++;return c}
 function roll(){const t=day();let k=addDays(S.last,1),n=0,miss=0;
- while(k<t&&n++<800){const L=S.log[k];if(!L||!L.done){S.log[k]=Object.assign(L||{prog:{}},{done:false,miss:1});S.exp=Math.max(0,S.exp-S.set.pExp);S.pts=Math.max(0,S.pts-S.set.pPts);S.streak=0;miss++}k=addDays(k,1)}
- S.last=addDays(t,-1);if(miss)toast('Missed '+miss+' day(s): penalty applied');save()}
+ while(k<t&&n++<800){const L=S.log[k];if(!L||!L.done){const e=Math.min(S.exp,S.set.pExp),p=Math.min(S.pts,S.set.pPts);S.log[k]=Object.assign(L||{prog:{}},{done:false,miss:1,lostExp:e,lostPts:p});S.exp-=e;S.pts-=p;S.streak=0;miss++;S.ev.push({d:k,t:'⚠',m:'Missed day: −'+e+' EXP, −'+p+' points, streak reset'})}k=addDays(k,1)}
+ S.last=addDays(t,-1);if(miss)toast('Missed '+miss+' day(s): penalty applied');
+ while(addDays(S.evW,7)<=t){if(cnt(S.evW,addDays(S.evW,6))>=S.set.wkDays)boost(1,'Weekly boost');S.evW=addDays(S.evW,7)}
+ while(S.evM<t.slice(0,7)){const a=S.evM+'-01';if(cnt(a,S.evM+'-31')>=S.set.moDays){boost(S.set.moMult,'Monthly boost');S.bonus+=S.set.moBonus;ev('★','+'+S.set.moBonus+' bonus stat points (good month)')}const d=new Date(a+'T12:00:00');d.setMonth(d.getMonth()+1);S.evM=day(d).slice(0,7)}
+ save()}
 function check(){const L=T();if(L.done||!S.quests.length)return;
  if(!S.quests.every(q=>(L.prog[q.id]||0)>=q.target))return;
- L.done=true;L.exp=S.set.wExp;L.pts=S.set.wPts;S.pts+=L.pts;S.streak++;S.best=Math.max(S.best,S.streak);S.bonus+=S.set.bonus;
- S.quests.forEach(q=>{if(S.stats[q.stat]!=null)S.stats[q.stat]+=q.gain});gainExp(L.exp);
- toast('DAILY QUEST COMPLETE! +'+L.exp+' EXP, +'+L.pts+' points, +'+S.set.bonus+' bonus stat points')}
+ L.done=true;L.exp=S.set.wExp;L.pts=S.set.wPts;S.pts+=L.pts;S.streak++;S.best=Math.max(S.best,S.streak);gainExp(L.exp);
+ toast('DAILY QUEST COMPLETE! +'+L.exp+' EXP, +'+L.pts+' points');
+ if(S.streak%S.set.stkLen==0){S.bonus+=S.set.stkBonus;ev('★',S.streak+'-day perfect streak: +'+S.set.stkBonus+' bonus stat points');toast(S.streak+'-DAY STREAK! +'+S.set.stkBonus+' bonus stat points')}}
 function head(){const n=need(S.lvl),p=Math.floor(S.exp/n*100);
  return `<div class="row"><span class="logo">✦ SYSTEM</span><span class="row" style="gap:6px"><span class="chip">🪙 ${S.pts}</span><span class="rank">${rank()}</span><span>LV.<b style="color:var(--gold)">${S.lvl}</b></span></span></div><div class="row" style="margin-top:8px;color:var(--dim)"><span>⚡ EXP</span><span>${S.exp} / ${n}</span></div><div class="bar"><i style="width:${p}%"></i></div>`}
 const nag=()=>{const n=Object.keys(S.log).length,d=S.bk?(Date.now()-new Date(S.bk))/864e5:999;return n>=7&&d>30?'<div class="card" style="color:var(--gold)">💾 Backup due: Settings → Export backup</div>':''};
@@ -75,24 +83,29 @@ function vQ(){const L=T();let o=`<h2>QUEST GUIDE</h2><div style="text-align:cent
   o+=`<div class="card"><div class="row"><span style="${d?'color:var(--grn)':''}">[${d?'COMPLETE':'INCOMPLETE'}] ${esc(q.name.toUpperCase())}</span><span>[${v}/${q.target}${u}]</span></div><div class="bar" style="border-color:var(--ln)"><i style="width:${Math.min(100,v/q.target*100)}%"></i></div><div class="b">${st.map(x=>`<button data-a="add" data-id="${q.id}" data-v="${x}">+${x}</button>`).join('')}<button data-a="add" data-id="${q.id}" data-v="x">+…</button><button data-a="zero" data-id="${q.id}">↺</button><button class="ok" data-a="done" data-id="${q.id}">COMPLETE</button></div></div>`});
  o+=`<div class="card"><div class="row"><span>📖 PAGES READ → INT</span><span>${S.pages} total</span></div><div class="b"><input id="pg" type="number" min="1" placeholder="pages read"><button data-a="pages">ADD</button></div><small>+1 INT every ${S.set.ppi} pages · next in ${S.set.ppi-S.pages%S.set.ppi}</small></div>`;
  return o+`<div class="card" style="border-color:var(--red);color:var(--red)">⚠ CAUTION – IF YOU DO NOT COMPLETE THE DAILY QUEST: −${S.set.pExp} EXP, −${S.set.pPts} 🪙 and your streak resets.</div>`}
-function vS(){const mx=Math.max(50,...STATS.map(k=>S.stats[k]));
- return `<h2>STATUS</h2><div class="card">${STATS.map(k=>`<div class="row" style="margin:10px 0"><span style="width:100px">${NAMES[k]}</span><div class="bar" style="flex:1;border-color:var(--ln)"><i style="width:${S.stats[k]/mx*100}%"></i></div><b style="width:34px;text-align:right">${S.stats[k]}</b>${S.bonus>0?`<button data-a="stat" data-k="${k}">+</button>`:''}</div>`).join('')}<small>Bonus points to assign: <b style="color:var(--gold)">${S.bonus}</b> (earned after each completed workout)</small></div><div class="card">🔥 Streak: ${S.streak} days · Best: ${S.best}<br>📖 Pages read: ${S.pages}</div>`}
+function vS(){const w=mon(day()),m=day().slice(0,7),mx=Math.max(50,...STATS.map(k=>S.stats[k]));
+ return `<h2>STATUS</h2><div class="card">${STATS.map(k=>`<div class="row" style="margin:10px 0"><span style="width:100px">${NAMES[k]}</span><div class="bar" style="flex:1;border-color:var(--ln)"><i style="width:${S.stats[k]/mx*100}%"></i></div><b style="width:34px;text-align:right">${S.stats[k]}</b>${S.bonus>0?`<button data-a="stat" data-k="${k}">+</button>`:''}</div>`).join('')}<small>Bonus points to assign: <b style="color:var(--gold)">${S.bonus}</b> (from good months and perfect streaks)</small></div><div class="card">This week (Mon–Sun): <b>${cnt(w,addDays(w,6))}</b> / ${S.set.wkDays} days → stat boost<br>This month: <b>${cnt(m+'-01',m+'-31')}</b> / ${S.set.moDays} days → ×${S.set.moMult} boost + bonus points<br>🔥 Streak: ${S.streak} · next bonus at ${(Math.floor(S.streak/S.set.stkLen)+1)*S.set.stkLen} · Best ${S.best}<br>📖 Pages read: ${S.pages}</div>`}
 function vR(){return `<h2>REWARD SHOP</h2><div class="card">Balance: <b style="color:var(--gold)">🪙 ${S.pts}</b></div>${S.shop.map(i=>`<div class="card row"><span>${esc(i.name)}<br><b style="color:var(--gold)">🪙 ${i.cost}</b></span><span><button data-a="buy" data-id="${i.id}" ${S.pts<i.cost?'disabled style="opacity:.4"':''}>BUY</button> <button data-a="delshop" data-id="${i.id}">✕</button></span></div>`).join('')}<div class="card"><label>New reward<input id="sn" placeholder="e.g. Watch a movie"></label><label>Cost (points)<input id="sc" type="number" min="1"></label><div class="b"><button class="ok" data-a="addshop">ADD REWARD</button></div></div><h2>RECENT PURCHASES</h2><div class="card">${S.buys.slice(-10).reverse().map(b=>`<div class="row"><span>${b.d} ${esc(b.n)}</span><span>−${b.c}</span></div>`).join('')||'None yet'}</div>`}
-function vH(){const t=day(),L=Object.values(S.log);let g='';
- for(let i=139;i>=0;i--){const e=S.log[addDays(t,-i)];g+=`<i class="${e?e.done?'d':e.miss?'m':Object.keys(e.prog||{}).length?'p':'':''}"></i>`}
- return `<h2>HISTORY</h2><div class="card"><div class="grid">${g}</div><small>Last 140 days: green done · red missed · blue partial</small></div><div class="card">Days completed: <b>${L.filter(x=>x.done).length}</b><br>Days missed: <b>${L.filter(x=>x.miss).length}</b><br>Days logged: <b>${L.length}</b><br>Rewards bought: <b>${S.buys.length}</b> (🪙 ${S.buys.reduce((a,b)=>a+b.c,0)} spent)</div>`}
-function vT(){return `<h2>SETTINGS</h2><div class="card g2">${Object.keys(SETLBL).map(k=>`<label>${SETLBL[k]}<input type="number" min="0" value="${S.set[k]}" data-s="${k}"></label>`).join('')}</div><h2>QUESTS</h2>${S.quests.map(q=>`<div class="card"><label>Name<input value="${esc(q.name)}" data-q="${q.id}" data-k="name"></label><div class="g2"><label>Daily target<input type="number" step="any" value="${q.target}" data-q="${q.id}" data-k="target"></label><label>Unit (optional)<input value="${esc(q.unit)}" data-q="${q.id}" data-k="unit"></label><label>Boosts stat<select data-q="${q.id}" data-k="stat">${STATS.map(k=>`<option value="${k}" ${q.stat==k?'selected':''}>${NAMES[k]}</option>`).join('')}</select></label><label>Stat gain per workout<input type="number" min="0" value="${q.gain}" data-q="${q.id}" data-k="gain"></label></div><div class="b"><button data-a="delq" data-id="${q.id}">DELETE QUEST</button></div></div>`).join('')}<div class="card"><button data-a="addq" style="width:100%">+ ADD QUEST</button></div><h2>BACKUP</h2><div class="card"><small>Last backup: ${S.bk||'never'}. Saves everything (history, stats, rewards) to a .txt file.</small><div class="b"><button data-a="export">EXPORT BACKUP</button><button data-a="imp">IMPORT BACKUP</button><input id="imp" type="file" accept=".txt,.json,text/plain" hidden></div></div><div class="card"><button data-a="reset" style="color:var(--red);border-color:var(--red);width:100%">RESET ALL DATA</button></div>`}
+function vH(){const t=day(),L=Object.values(S.log),MN=['January','February','March','April','May','June','July','August','September','October','November','December'],ys=[...new Set(Object.keys(S.log).map(k=>+k.slice(0,4)).concat(+t.slice(0,4),hy))].sort(),
+ pre=(new Date(hy,hm,1).getDay()+6)%7,dim=new Date(hy,hm+1,0).getDate(),p=hy+'-'+String(hm+1).padStart(2,'0');
+ let g='';for(let i=0;i<pre;i++)g+='<i></i>';
+ for(let d=1;d<=dim;d++){const k=p+'-'+String(d).padStart(2,'0'),e=S.log[k];g+=`<button data-a="day" data-k="${k}" class="${e?e.done?'d':e.miss?'m':Object.keys(e.prog||{}).length?'p':'':''} ${k==sel?'sel':''}">${d}</button>`}
+ const E=S.log[sel]||{},pr=E.prog||{},mm=Object.keys(S.log).filter(k=>k.startsWith(p)&&S.log[k].miss).length;
+ const det=`<div class="card"><b>${sel}</b> – ${E.done?'<span style="color:var(--grn)">COMPLETE</span>':E.miss?'<span style="color:var(--red)">MISSED</span>':sel>t?'upcoming':'no workout logged'}<br>${S.quests.map(q=>`${esc(q.name)}: ${pr[q.id]||0}/${q.target}${q.unit?' '+esc(q.unit):''}`).join('<br>')}<br>📖 Pages: ${E.pages||0}${E.done?`<br>+${E.exp} EXP · +${E.pts} 🪙`:''}${E.miss?`<br>−${E.lostExp??'?'} EXP · −${E.lostPts??'?'} 🪙 (penalty)`:''}</div>`;
+ return `<h2>HISTORY</h2><div class="card"><div class="row"><button data-a="hm" data-d="-1">◀</button><b>${MN[hm]}</b><select id="hy" style="width:90px">${ys.map(y=>`<option ${y==hy?'selected':''}>${y}</option>`).join('')}</select><button data-a="hm" data-d="1">▶</button></div><div class="cal" style="margin-top:8px;text-align:center;color:var(--dim);font-size:11px">${['M','T','W','T','F','S','S'].map(x=>`<span>${x}</span>`).join('')}</div><div class="cal" style="margin-top:3px">${g}</div><small>This month: ${cnt(p+'-01',p+'-31')} done · ${mm} missed. Green done, red missed, blue partial. Tap a day for details.</small></div>${det}<div class="card">Days completed: <b>${L.filter(x=>x.done).length}</b><br>Days missed: <b>${L.filter(x=>x.miss).length}</b><br>Days logged: <b>${L.length}</b><br>Rewards bought: <b>${S.buys.length}</b> (🪙 ${S.buys.reduce((a,b)=>a+b.c,0)} spent)</div><h2>EVENT LOG</h2><div class="card">${S.ev.slice(-evN).reverse().map(e=>`<div style="margin:5px 0"><small>${e.d}</small> ${e.t} ${esc(e.m)}</div>`).join('')||'Nothing yet'}${S.ev.length>evN?'<div class="b"><button data-a="more">SHOW MORE</button></div>':''}</div>`}
+function vT(){return `<h2>SETTINGS</h2><div class="card g2">${Object.keys(SETLBL).map(k=>`<label>${SETLBL[k]}<input type="number" min="0" value="${S.set[k]}" data-s="${k}"></label>`).join('')}</div><h2>QUESTS</h2>${S.quests.map(q=>`<div class="card"><label>Name<input value="${esc(q.name)}" data-q="${q.id}" data-k="name"></label><div class="g2"><label>Daily target<input type="number" step="any" value="${q.target}" data-q="${q.id}" data-k="target"></label><label>Unit (optional)<input value="${esc(q.unit)}" data-q="${q.id}" data-k="unit"></label><label>Boosts stat<select data-q="${q.id}" data-k="stat">${STATS.map(k=>`<option value="${k}" ${q.stat==k?'selected':''}>${NAMES[k]}</option>`).join('')}</select></label><label>Stat boost (weekly; monthly = ×multiplier)<input type="number" min="0" value="${q.gain}" data-q="${q.id}" data-k="gain"></label></div><div class="b"><button data-a="delq" data-id="${q.id}">DELETE QUEST</button></div></div>`).join('')}<div class="card"><button data-a="addq" style="width:100%">+ ADD QUEST</button></div><h2>BACKUP</h2><div class="card"><small>Last backup: ${S.bk||'never'}. Saves everything (history, stats, rewards) to a .txt file.</small><div class="b"><button data-a="export">EXPORT BACKUP</button><button data-a="imp">IMPORT BACKUP</button><input id="imp" type="file" accept=".txt,.json,text/plain" hidden></div></div><div class="card"><button data-a="reset" style="color:var(--red);border-color:var(--red);width:100%">RESET ALL DATA</button></div>`}
 const V={q:vQ,s:vS,r:vR,h:vH,t:vT},TABS=[['q','QUESTS'],['s','STATUS'],['r','REWARDS'],['h','HISTORY'],['t','SETTINGS']];
 function render(){const y=scrollY;$('#app').innerHTML=`<div class="top">${head()}</div>${V[tab]()}<div class="nav">${TABS.map(t=>`<button data-a="tab" data-t="${t[0]}" class="${tab==t[0]?'on':''}">${t[1]}</button>`).join('')}</div>`;scrollTo(0,y)}
 const num=v=>Math.round(v*100)/100;
 const act={
  tab(d){tab=d.t;scrollTo(0,0)},
+ day(d){sel=d.k},hm(d){hm+=+d.d;if(hm<0){hm=11;hy--}if(hm>11){hm=0;hy++}},more(){evN+=30},
  add(d){let v=d.v;if(v=='x'){v=parseFloat(prompt('Amount to add?'));if(!(v>0))return}else v=+v;const L=T(),q=S.quests.find(x=>x.id==d.id);L.prog[q.id]=num(Math.min(q.target,(L.prog[q.id]||0)+v));check()},
  done(d){const q=S.quests.find(x=>x.id==d.id);T().prog[q.id]=q.target;check()},
  zero(d){T().prog[d.id]=0},
- pages(){const n=parseInt($('#pg').value);if(!(n>0))return;S.pages+=n;const g=Math.floor(S.pages/S.set.ppi)-S.intGiven;if(g>0){S.intGiven+=g;S.stats.INT+=g;toast('+'+g+' Intelligence!')}},
- stat(d){if(S.bonus>0){S.bonus--;S.stats[d.k]++}},
- buy(d){const i=S.shop.find(x=>x.id==d.id);if(S.pts>=i.cost){S.pts-=i.cost;S.buys.push({d:day(),n:i.name,c:i.cost});toast('Enjoy: '+i.name)}},
+ pages(){const n=parseInt($('#pg').value);if(!(n>0))return;S.pages+=n;T().pages=(T().pages||0)+n;const g=Math.floor(S.pages/S.set.ppi)-S.intGiven;if(g>0){S.intGiven+=g;S.stats.INT+=g;ev('⬆','Pages read: +'+g+' INT');toast('+'+g+' Intelligence!')}},
+ stat(d){if(S.bonus>0){S.bonus--;S.stats[d.k]++;ev('⬆','Bonus point: +1 '+d.k)}},
+ buy(d){const i=S.shop.find(x=>x.id==d.id);if(S.pts>=i.cost){S.pts-=i.cost;S.buys.push({d:day(),n:i.name,c:i.cost});ev('🪙','Bought '+i.name+' (−'+i.cost+')');toast('Enjoy: '+i.name)}},
  delshop(d){if(confirm('Delete this reward?'))S.shop=S.shop.filter(x=>x.id!=d.id)},
  addshop(){const n=$('#sn').value.trim(),c=parseInt($('#sc').value);if(!n||!(c>0))return toast('Enter a name and a cost');S.shop.push({id:'s'+Date.now(),name:n,cost:c})},
  addq(){S.quests.push({id:'q'+Date.now(),name:'New quest',unit:'',target:10,stat:'STR',gain:1})},
@@ -106,6 +119,7 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.dataset.s){S.set[t.dataset.s]=Math.max(t.dataset.s=='ppi'?1:0,parseFloat(t.value)||0)}
  else if(t.dataset.q){const q=S.quests.find(x=>x.id==t.dataset.q),k=t.dataset.k,n=parseFloat(t.value);q[k]=k=='target'?(n>0?n:1):k=='gain'?(n>=0?n:1):t.value}
  else if(t.id=='imp'){const f=t.files[0];if(!f)return;f.text().then(x=>{try{const o=JSON.parse(x);if(!o.quests||!o.stats)throw 0;if(!confirm('Replace current data with this backup?'))return;merge(o);save();roll();render();toast('Backup restored')}catch(_){toast('Invalid backup file')}});return}
+ else if(t.id=='hy'){hy=+t.value;render();return}
  else return;save();render()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){roll();render()}});
 load();roll();render();
